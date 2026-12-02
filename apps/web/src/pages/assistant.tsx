@@ -63,6 +63,8 @@ export function AssistantPage() {
     },
   });
 
+  const lastAnswer = [...messages].reverse().find((message) => message.answer)?.answer;
+
   const send = (text: string) => {
     const trimmed = text.trim();
     if (!trimmed) return;
@@ -84,7 +86,7 @@ export function AssistantPage() {
           <CardHeader className="flex-row items-center justify-between">
             <div><CardTitle>Conversation</CardTitle><CardDescription>Context is limited to your organization and the selections on the right.</CardDescription></div>
             {evaluation.data?.classification ? (
-              <span className="rounded border border-border px-2 py-1 text-[10px] text-muted-foreground">Provider: {evaluation.data.notes.some((note) => /fallback|unavailable/i.test(note)) ? "fallback" : "configured"}</span>
+              <span className="rounded border border-border px-2 py-1 text-[10px] text-muted-foreground">Provider: {lastAnswer ? `${lastAnswer.provider}${lastAnswer.fallback ? " (fallback)" : ""}` : "awaiting first answer"}</span>
             ) : null}
           </CardHeader>
           <CardContent className="flex flex-1 flex-col gap-3 overflow-y-auto scrollbar-thin">
