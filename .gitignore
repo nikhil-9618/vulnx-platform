@@ -1,0 +1,47 @@
+# secrets & local env
+.env
+.env.local
+*.pem
+*.key
+
+# python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.db
+*.sqlite3
+var/
+backend/storage/
+
+# node / web
+node_modules/
+apps/web/dist/
+apps/web/.vite/
+npm-debug.log*
+*.tsbuildinfo
+
+# flutter
+apps/mobile/.dart_tool/
+apps/mobile/build/
+apps/mobile/.flutter-plugins*
+apps/mobile/ios/Pods/
+apps/mobile/android/.gradle/
+apps/mobile/android/local.properties
+
+# scanners / reports / artifacts
+*.sarif
+reports/
+artifacts/
+tmp/
+
+# editors / OS
+.DS_Store
+.idea/
+.vscode/
+
+# sqlite sidecar files
+*.db-wal
+*.db-shm

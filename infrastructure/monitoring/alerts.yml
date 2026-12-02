@@ -1,0 +1,39 @@
+groups:
+  - name: vulnx-api
+    rules:
+      - alert: VulnXApiDown
+        expr: up{job="vulnx-api"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: VulnX API is not scrapeable
+          description: The API has been down for more than two minutes. Check the deployment and database connectivity.
+
+      - alert: VulnXHighErrorRate
+        expr: |
+          sum(rate(vulnx_http_requests_total{status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(vulnx_http_requests_total[5m])), 0.001) > 0.05
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: Elevated 5xx rate
+          description: More than 5% of requests have failed for 10 minutes.
+
+      - alert: VulnXSlowRequests
+        expr: histogram_quantile(0.95, sum(rate(vulnx_http_request_seconds_bucket[5m])) by (le)) > 2
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: p95 latency above 2 seconds
+          description: Investigate database latency, queue backlog or third-party APIs.
+
+  - name: vulnx-scanner
+    rules:
+      - alert: VulnXScannerBacklog
+        expr: increase(vulnx_http_requests_total[15m]) == 0
+        for: 30m
+        labels: { severity: warning }
+        annotations:
+          summary: No API traffic observed
+          description: Confirm the API is reachable and the scrape target is correct.

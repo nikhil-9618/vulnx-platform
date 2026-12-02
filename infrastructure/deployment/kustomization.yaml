@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: vulnx
+resources:
+  - namespace.yaml
+  - api.yaml
+  - worker.yaml
+  - web.yaml
+  - ingress.yaml
+  - networkpolicy.yaml
+images:
+  - name: ghcr.io/example/vulnx-api
+    newTag: 1.0.0
+  - name: ghcr.io/example/vulnx-web
+    newTag: 1.0.0
+  - name: ghcr.io/example/vulnx-scanner-worker
+    newTag: 1.0.0

@@ -1,0 +1,40 @@
+{
+  "title": "VulnX API",
+  "uid": "vulnx-api",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "panels": [
+    {
+      "type": "stat",
+      "title": "API up",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [{ "expr": "up{job=\"vulnx-api\"}", "refId": "A" }]
+    },
+    {
+      "type": "timeseries",
+      "title": "Requests per second by status",
+      "gridPos": { "h": 9, "w": 18, "x": 6, "y": 0 },
+      "targets": [
+        { "expr": "sum(rate(vulnx_http_requests_total[5m])) by (status)", "legendFormat": "{{status}}", "refId": "A" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "p95 latency by method",
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 9 },
+      "targets": [
+        { "expr": "histogram_quantile(0.95, sum(rate(vulnx_http_request_seconds_bucket[5m])) by (le, method))", "legendFormat": "{{method}}", "refId": "A" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Error ratio",
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 9 },
+      "targets": [
+        { "expr": "sum(rate(vulnx_http_requests_total{status=~\"5..\"}[5m])) / clamp_min(sum(rate(vulnx_http_requests_total[5m])), 0.001)", "legendFormat": "5xx ratio", "refId": "A" }
+      ]
+    }
+  ]
+}

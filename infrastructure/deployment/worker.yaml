@@ -1,0 +1,86 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vulnx-scanner-worker
+  namespace: vulnx
+  labels: { app.kubernetes.io/name: vulnx-scanner-worker, app.kubernetes.io/part-of: vulnx }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app.kubernetes.io/name: vulnx-scanner-worker }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: vulnx-scanner-worker, tier: untrusted-execution }
+      annotations:
+        container.apparmor.security.beta.kubernetes.io/scanner: runtime/default
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        vulnx.io/workload: scanner
+      tolerations:
+        - key: vulnx.io/dedicated
+          operator: Equal
+          value: scanner
+          effect: NoSchedule
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10002
+        runAsGroup: 10002
+        fsGroup: 10002
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: scanner
+          image: ghcr.io/example/vulnx-scanner-worker:1.0.0
+          envFrom:
+            - configMapRef: { name: vulnx-config }
+            - secretRef: { name: vulnx-secrets }
+          env:
+            - { name: SCANNER_CONCURRENCY, value: "2" }
+          resources:
+            requests: { cpu: 500m, memory: 512Mi }
+            limits: { cpu: "1", memory: 1Gi }
+            # Ephemeral storage is capped to keep artifact extraction bounded.
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: storage, mountPath: /data/storage, readOnly: true }
+            - { name: scratch, mountPath: /tmp/vulnx }
+      volumes:
+        - name: storage
+          persistentVolumeClaim: { claimName: vulnx-artifacts, readOnly: true }
+        - name: scratch
+          emptyDir:
+            medium: Memory
+            sizeLimit: 512Mi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: vulnx-scheduler
+  namespace: vulnx
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: dispatch
+              image: ghcr.io/example/vulnx-api:1.0.0
+              command: ["python", "-c", "from app.services.scheduler import dispatch_due_schedules; print(dispatch_due_schedules())"]
+              envFrom:
+                - configMapRef: { name: vulnx-config }
+                - secretRef: { name: vulnx-secrets }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: ["ALL"] }

@@ -1,0 +1,57 @@
+# syntax=docker/dockerfile:1.7
+# Isolated scanner worker image. Runs as non-root with a read-only application
+# layer and writes only to /tmp and the shared artifact volume.
+#
+# Scanner binaries are installed at build time. Pin versions with build args in
+# production so scanner behaviour is reproducible.
+FROM python:3.12-slim AS scanner
+
+ARG SEMGREP_VERSION=1.95.0
+ARG OSV_SCANNER_VERSION=2.0.0
+ARG TRIVY_VERSION=0.58.0
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    SEMGREP_SEND_METRICS=off \
+    VULNX_STORAGE_DIR=/data/storage
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl git unzip \
+    && rm -rf /var/lib/apt/lists/*
+
+# Semgrep (SAST)
+RUN pip install --no-cache-dir "semgrep==${SEMGREP_VERSION}"
+
+# OSV-Scanner (SCA)
+RUN curl -fsSL "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64" \
+      -o /usr/local/bin/osv-scanner \
+    && chmod 0755 /usr/local/bin/osv-scanner
+
+# Trivy (container/filesystem SCA)
+RUN curl -fsSL "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" \
+      -o /tmp/trivy.tar.gz \
+    && tar -xzf /tmp/trivy.tar.gz -C /usr/local/bin trivy \
+    && chmod 0755 /usr/local/bin/trivy \
+    && rm /tmp/trivy.tar.gz
+
+RUN groupadd --gid 10002 scanner \
+    && useradd --uid 10002 --gid scanner --no-create-home --shell /usr/sbin/nologin scanner \
+    && mkdir -p /data/storage /tmp/vulnx \
+    && chown -R scanner:scanner /data /tmp/vulnx
+
+WORKDIR /app
+COPY backend/requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+COPY backend/app ./app
+COPY backend/migrations ./migrations
+COPY backend/alembic.ini ./alembic.ini
+COPY scanner-workers/entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY scanner-workers/README.md ./README.md
+
+RUN chmod 0755 /usr/local/bin/entrypoint.sh
+
+USER 10002
+ENV HOME=/tmp/vulnx TMPDIR=/tmp/vulnx
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

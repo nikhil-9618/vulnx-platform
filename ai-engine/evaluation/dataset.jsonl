@@ -1,0 +1,36 @@
+# Curated labelled evaluation set for VulnX's deterministic AI baseline.
+# kind=classification: text -> expected_cwe (null = not a vulnerability / insufficient evidence)
+# kind=duplicate: components -> group (pairs in the same group are duplicates)
+{"kind":"classification","text":"Reflected input was echoed inside an HTML attribute without encoding; possible cross-site scripting.","expected_cwe":"CWE-79"}
+{"kind":"classification","text":"The login form concatenates the username into a SQL query using string interpolation, allowing SQL injection.","expected_cwe":"CWE-89"}
+{"kind":"classification","text":"Response is served over http:// with no redirect to HTTPS and no HSTS header.","expected_cwe":"CWE-319"}
+{"kind":"classification","text":"Access-Control-Allow-Origin reflects any supplied Origin and credentials are allowed.","expected_cwe":"CWE-942"}
+{"kind":"classification","text":"Session cookie is missing the HttpOnly and Secure attributes.","expected_cwe":"CWE-614"}
+{"kind":"classification","text":"Content-Security-Policy and X-Content-Type-Options response headers are missing.","expected_cwe":"CWE-693"}
+{"kind":"classification","text":"AWS access key AKIA... was committed in the repository configuration file.","expected_cwe":"CWE-798"}
+{"kind":"classification","text":"GET /admin/users is reachable without authentication and returns customer records.","expected_cwe":"CWE-306"}
+{"kind":"classification","text":"The TLS certificate chain is self-signed and fails hostname verification.","expected_cwe":"CWE-295"}
+{"kind":"classification","text":"Neither frame-ancestors nor X-Frame-Options is set, enabling clickjacking.","expected_cwe":"CWE-1021"}
+{"kind":"classification","text":"Directory listing is enabled: the page title is Index of /.","expected_cwe":"CWE-548"}
+{"kind":"classification","text":"A stack trace with SQLSTATE and traceback details is returned to the client.","expected_cwe":"CWE-209"}
+{"kind":"classification","text":"No rate limit was observed; six requests returned 200 and brute force is feasible.","expected_cwe":"CWE-770"}
+{"kind":"classification","text":"lodash 4.17.4 is affected by CVE-2021-23337 (GHSA-35jh-r3h4-6jhm).","expected_cwe":"CWE-1104"}
+{"kind":"classification","text":"The Android activity is exported without permission restrictions.","expected_cwe":"CWE-926"}
+{"kind":"classification","text":"Secrets are written to SharedPreferences in cleartext (insecure storage).","expected_cwe":"CWE-312"}
+{"kind":"classification","text":"The server negotiated TLS 1.0 with a weak RC4 cipher suite.","expected_cwe":"CWE-327"}
+{"kind":"classification","text":"User-controlled URL is fetched by the server with no allowlist: SSRF.","expected_cwe":"CWE-918"}
+{"kind":"classification","text":"The access token is passed in the query string of the API request.","expected_cwe":"CWE-598"}
+{"kind":"classification","text":"The API uses missing authorization checks; changing the id returns another tenant's invoice (IDOR).","expected_cwe":"CWE-862"}
+{"kind":"classification","text":"The page loads in 240ms and uses HTTP/2.","expected_cwe":null}
+{"kind":"classification","text":"Font files are served with long cache lifetimes.","expected_cwe":null}
+{"kind":"classification","text":"A dependency is two minor versions behind but has no published advisory.","expected_cwe":null}
+{"kind":"classification","text":"The privacy policy link is missing from the footer.","expected_cwe":null}
+{"kind":"duplicate","components":{"asset_id":"a1","category":"transport-security","cwe":"cwe-319","location":"https://app.example.com/","parameter":"","issue":"hsts-header-missing"},"group":"g1"}
+{"kind":"duplicate","components":{"asset_id":"a1","category":"transport-security","cwe":"cwe-319","location":"https://app.example.com/login?next=/","parameter":"","issue":"hsts-header-missing"},"group":"g1"}
+{"kind":"duplicate","components":{"asset_id":"a1","category":"transport-security","cwe":"cwe-319","location":"https://app.example.com/dashboard","parameter":"","issue":"hsts-header-missing"},"group":"g1"}
+{"kind":"duplicate","components":{"asset_id":"a1","category":"security-misconfiguration","cwe":"cwe-693","location":"https://app.example.com/","parameter":"","issue":"content-security-policy-missing"},"group":"g2"}
+{"kind":"duplicate","components":{"asset_id":"a1","category":"security-misconfiguration","cwe":"cwe-693","location":"https://app.example.com/","parameter":"","issue":"x-content-type-options-missing"},"group":"g3"}
+{"kind":"duplicate","components":{"asset_id":"a2","category":"transport-security","cwe":"cwe-319","location":"https://app.example.com/","parameter":"","issue":"hsts-header-missing"},"group":"g4"}
+{"kind":"duplicate","components":{"asset_id":"a1","category":"injection","cwe":"cwe-79","location":"https://app.example.com/search","parameter":"q","issue":"reflected-input"},"group":"g5"}
+{"kind":"duplicate","components":{"asset_id":"a1","category":"injection","cwe":"cwe-79","location":"https://app.example.com/search?q=probe","parameter":"q","issue":"reflected-input"},"group":"g5"}
+{"kind":"duplicate","components":{"asset_id":"a1","category":"injection","cwe":"cwe-79","location":"https://app.example.com/search","parameter":"page","issue":"reflected-input"},"group":"g6"}
