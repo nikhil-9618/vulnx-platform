@@ -2,7 +2,7 @@ name: vulnx
 
 x-app-env: &app-env
   VULNX_ENVIRONMENT: production
-  VULNX_DATABASE_URL: postgresql+psycopg://vulnx:${POSTGRES_PASSWORD:-change-me-in-env}@postgres:5432/vulnx
+  VULNX_DATABASE_URL: postgresql+psycopg://vulnx:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/vulnx
   VULNX_REDIS_URL: redis://redis:6379/0
   VULNX_QUEUE_MODE: celery
   VULNX_SECRET_KEY: ${VULNX_SECRET_KEY:?set VULNX_SECRET_KEY in .env}
@@ -10,10 +10,13 @@ x-app-env: &app-env
   VULNX_FRONTEND_URL: ${VULNX_FRONTEND_URL:-http://localhost:8080}
   VULNX_COOKIE_SECURE: ${VULNX_COOKIE_SECURE:-false}
   VULNX_CORS_ORIGINS: ${VULNX_FRONTEND_URL:-http://localhost:8080}
-  VULNX_TRUSTED_HOSTS: ${VULNX_TRUSTED_HOSTS:-localhost,127.0.0.1,api,web}
+  # The API port is not published; only the web proxy reaches it, and the proxy forwards
+  # the browser's Host header. Pin this list once the deployment hostname is known.
+  VULNX_TRUSTED_HOSTS: ${VULNX_TRUSTED_HOSTS:-*}
   VULNX_STORAGE_DIR: /data/storage
   VULNX_SCAN_MAX_CONCURRENCY: "2"
   VULNX_ALLOW_PRIVATE_TARGETS: "false"
+  VULNX_SCANNER_ALLOWED_PORTS: ${VULNX_SCANNER_ALLOWED_PORTS:-80,443}
   VULNX_ZAP_API_URL: ${VULNX_ZAP_API_URL:-}
   VULNX_ZAP_API_KEY: ${VULNX_ZAP_API_KEY:-}
   VULNX_MOBSF_URL: ${VULNX_MOBSF_URL:-}
@@ -21,11 +24,13 @@ x-app-env: &app-env
   VULNX_AI_PROVIDER: ${VULNX_AI_PROVIDER:-disabled}
   VULNX_AI_API_KEY: ${VULNX_AI_API_KEY:-}
   VULNX_AI_MODEL: ${VULNX_AI_MODEL:-gpt-4o-mini}
+  VULNX_AI_BASE_URL: ${VULNX_AI_BASE_URL:-https://api.openai.com/v1}
   VULNX_PAYMENT_PROVIDER: ${VULNX_PAYMENT_PROVIDER:-disabled}
   VULNX_RAZORPAY_KEY_ID: ${VULNX_RAZORPAY_KEY_ID:-}
   VULNX_RAZORPAY_KEY_SECRET: ${VULNX_RAZORPAY_KEY_SECRET:-}
   VULNX_RAZORPAY_WEBHOOK_SECRET: ${VULNX_RAZORPAY_WEBHOOK_SECRET:-}
   VULNX_SMTP_HOST: ${VULNX_SMTP_HOST:-}
+  VULNX_SMTP_PORT: ${VULNX_SMTP_PORT:-587}
   VULNX_SMTP_USERNAME: ${VULNX_SMTP_USERNAME:-}
   VULNX_SMTP_PASSWORD: ${VULNX_SMTP_PASSWORD:-}
   VULNX_SMTP_FROM: ${VULNX_SMTP_FROM:-security@example.com}
@@ -37,7 +42,7 @@ services:
     environment:
       POSTGRES_DB: vulnx
       POSTGRES_USER: vulnx
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-in-env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:

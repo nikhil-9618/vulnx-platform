@@ -26,7 +26,9 @@ data:
   VULNX_ALLOW_PRIVATE_TARGETS: "false"
   VULNX_SCANNER_ALLOWED_PORTS: "80,443"
   VULNX_AI_PROVIDER: disabled
-  VULNX_PAYMENT_PROVIDER: razorpay
+  # Keep billing off until real Razorpay keys are in vulnx-secrets; a webhook signed
+  # with placeholder keys would fail verification on every delivery.
+  VULNX_PAYMENT_PROVIDER: disabled
 ---
 # Example only. Create real secrets with:
 #   kubectl -n vulnx create secret generic vulnx-secrets \
@@ -42,7 +44,9 @@ metadata:
 type: Opaque
 stringData:
   VULNX_SECRET_KEY: replace-with-openssl-rand-hex-48
-  VULNX_DATABASE_URL: postgresql+psycopg://vulnx:replace@postgres.vulnx.svc:5432/vulnx
+  # Used by the self-contained postgres in data.yaml. Drop it when you use a managed database.
+  VULNX_POSTGRES_PASSWORD: replace-with-openssl-rand-hex-24
+  VULNX_DATABASE_URL: postgresql+psycopg://vulnx:replace-with-openssl-rand-hex-24@postgres.vulnx.svc:5432/vulnx
   VULNX_REDIS_URL: redis://redis.vulnx.svc:6379/0
   VULNX_RAZORPAY_KEY_ID: replace
   VULNX_RAZORPAY_KEY_SECRET: replace

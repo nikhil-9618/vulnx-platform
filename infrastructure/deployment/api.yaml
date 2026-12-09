@@ -41,19 +41,21 @@ spec:
             - configMapRef: { name: vulnx-config }
             - secretRef: { name: vulnx-secrets }
           env:
+            # 127.0.0.1 is required: kubelet probes send the pod address as Host, which
+            # TrustedHostMiddleware would reject with 400 and keep the pod unready.
             - name: VULNX_TRUSTED_HOSTS
-              value: vulnx.example.com,.vulnx.svc
+              value: vulnx.example.com,*.vulnx.svc,127.0.0.1,localhost
             - name: VULNX_CORS_ORIGINS
               value: https://vulnx.example.com
           resources:
             requests: { cpu: 250m, memory: 384Mi }
             limits: { cpu: "1", memory: 1Gi }
           readinessProbe:
-            httpGet: { path: /healthz, port: http }
+            httpGet: { path: /healthz, port: http, host: 127.0.0.1 }
             initialDelaySeconds: 10
             periodSeconds: 10
           livenessProbe:
-            httpGet: { path: /healthz, port: http }
+            httpGet: { path: /healthz, port: http, host: 127.0.0.1 }
             initialDelaySeconds: 30
             periodSeconds: 20
           securityContext:

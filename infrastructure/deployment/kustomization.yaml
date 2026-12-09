@@ -3,6 +3,7 @@ kind: Kustomization
 namespace: vulnx
 resources:
   - namespace.yaml
+  - data.yaml
   - api.yaml
   - worker.yaml
   - web.yaml

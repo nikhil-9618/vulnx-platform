@@ -16,6 +16,11 @@ spec:
       securityContext:
         runAsNonRoot: true
         runAsUser: 101
+        runAsGroup: 101
+        # nginx must write its pid and proxy caches into the emptyDir volumes; without a
+        # matching fsGroup those mounts stay root-owned and the container cannot start.
+        fsGroup: 101
+        fsGroupChangePolicy: OnRootMismatch
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: web

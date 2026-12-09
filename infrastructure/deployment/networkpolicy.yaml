@@ -68,6 +68,51 @@ spec:
         - namespaceSelector: {}
       ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
 ---
+# The default deny also covers the data tier, so its consumers must be listed
+# explicitly. Without this rule the API and workers cannot open a connection.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-data
+  namespace: vulnx
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: [postgres, redis]
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: vulnx-api }
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: vulnx-scanner-worker }
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: vulnx-scheduler }
+---
+# The schedule dispatcher is a short-lived job, not a long-running pod, so it needs
+# its own egress rule: DNS, PostgreSQL and Redis only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-scheduler
+  namespace: vulnx
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: vulnx-scheduler }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: {}
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    - to:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: postgres } }
+      ports: [{ protocol: TCP, port: 5432 }]
+    - to:
+        - podSelector: { matchLabels: { app.kubernetes.io/name: redis } }
+      ports: [{ protocol: TCP, port: 6379 }]
+---
 # Scanner egress: workers may reach approved public targets and scanner APIs, but
 # never private networks, link-local metadata services or cluster DNS records
 # outside the allowed namespace.

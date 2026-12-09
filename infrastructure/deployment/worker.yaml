@@ -66,6 +66,10 @@ spec:
   jobTemplate:
     spec:
       template:
+        metadata:
+          # The default-deny NetworkPolicy matches on this label; without it the job
+          # cannot reach DNS or the database.
+          labels: { app.kubernetes.io/name: vulnx-scheduler, app.kubernetes.io/part-of: vulnx }
         spec:
           restartPolicy: Never
           automountServiceAccountToken: false

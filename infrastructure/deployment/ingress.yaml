@@ -7,6 +7,8 @@ metadata:
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
     nginx.ingress.kubernetes.io/proxy-body-size: "60m"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
+    # Assessment progress uses server-sent events; buffering would hold the stream.
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
     cert-manager.io/cluster-issuer: letsencrypt-prod
 spec:
   ingressClassName: nginx
