@@ -1,0 +1,75 @@
+# Render Blueprint for the VulnX API.
+#
+# The web app is a static build on Vercel. Vercel sends /api/* to this service
+# through a rewrite in apps/web/vercel.json.
+#
+# One web service runs the API, the scan queue and the scheduler together so that
+# they share one artifact disk. Use the Compose or Kubernetes topology in
+# documentation/deployment/production.md when you need them separate.
+services:
+  - type: web
+    name: vulnx-api
+    runtime: docker
+    plan: 1c-2g
+    dockerfilePath: scanner-workers/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    disk:
+      name: artifacts
+      mountPath: /data/storage
+      sizeGB: 10
+    envVars:
+      - key: VULNX_ROLE
+        value: all
+      - key: VULNX_ENVIRONMENT
+        value: production
+      - key: VULNX_QUEUE_MODE
+        value: celery
+      - key: VULNX_DATABASE_URL
+        fromDatabase:
+          name: vulnx-db
+          property: connectionString
+      - key: VULNX_REDIS_URL
+        fromService:
+          name: vulnx-cache
+          type: keyvalue
+          property: connectionString
+      - key: VULNX_SECRET_KEY
+        generateValue: true
+      - key: VULNX_COOKIE_SECURE
+        value: "true"
+      - key: VULNX_STORAGE_DIR
+        value: /data/storage
+      - key: VULNX_ALLOW_PRIVATE_TARGETS
+        value: "false"
+      # One scan at a time fits the 2 GB instance. Raise this with the plan.
+      - key: VULNX_SCAN_MAX_CONCURRENCY
+        value: "1"
+      - key: SCANNER_CONCURRENCY
+        value: "1"
+      - key: VULNX_SCANNER_ALLOWED_PORTS
+        value: "80,443"
+      # Change this if Render assigns a different hostname.
+      - key: VULNX_PUBLIC_URL
+        value: https://vulnx-api.onrender.com
+      - key: VULNX_TRUSTED_HOSTS
+        value: vulnx-api.onrender.com
+      # Return to Render and set these to the Vercel origin, for example
+      # https://vulnx-platform.vercel.app
+      - key: VULNX_FRONTEND_URL
+        sync: false
+      - key: VULNX_CORS_ORIGINS
+        sync: false
+
+  - type: keyvalue
+    name: vulnx-cache
+    plan: 256mb
+    maxmemoryPolicy: noeviction
+    persistenceMode: journal-snapshot
+    ipAllowList: []
+
+databases:
+  - name: vulnx-db
+    plan: 0.5c-1g
+    postgresMajorVersion: "16"
+    ipAllowList: []

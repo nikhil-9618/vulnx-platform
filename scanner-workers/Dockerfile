@@ -47,9 +47,10 @@ COPY backend/app ./app
 COPY backend/migrations ./migrations
 COPY backend/alembic.ini ./alembic.ini
 COPY scanner-workers/entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY infrastructure/render/start-all.sh /usr/local/bin/start-all.sh
 COPY scanner-workers/README.md ./README.md
 
-RUN chmod 0755 /usr/local/bin/entrypoint.sh
+RUN chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/start-all.sh
 
 USER 10002
 ENV HOME=/tmp/vulnx TMPDIR=/tmp/vulnx

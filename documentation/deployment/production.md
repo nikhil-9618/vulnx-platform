@@ -24,10 +24,43 @@ docker push registry.example/vulnx-scanner-worker:1.0.0
 Pin base images and scanner versions by digest/tag in production. Sign images and enable
 admission control that rejects `latest` and privileged pods.
 
-## Vercel (web app only)
+## Vercel web app with the API on Render
 
-Vercel can build the web app from the same repository. The API stays on your own host.
-`apps/web/vercel.json` holds the routing and header rules.
+The web app is a static build, so Vercel serves it. The API is a Python service that needs
+Postgres, Redis and scanner binaries, so it runs on Render. Vercel sends `/api/*` to Render
+with a rewrite, and the browser keeps one origin.
+
+| Part | Where it runs | File that defines it |
+| --- | --- | --- |
+| Web app | Vercel, root directory `apps/web` | `apps/web/vercel.json` |
+| API, scan queue, scheduler | Render, one Docker web service | `render.yaml`, `scanner-workers/Dockerfile` |
+| Database and queue | Render Postgres 16 and Key Value | `render.yaml` |
+
+### 1. Create the Render stack
+
+1. In Render, choose **New > Blueprint** and select `nikhil-9618/vulnx-platform`.
+2. Render reads `render.yaml` and creates:
+
+   | Resource | Type | What it does |
+   | --- | --- | --- |
+   | `vulnx-api` | Docker web service, 1 CPU / 2 GB | Runs the API, the Celery worker and Celery beat in one container, on a 10 GB disk at `/data/storage` |
+   | `vulnx-cache` | Key Value, 256 MB | Queue broker and cache, internal only |
+   | `vulnx-db` | Postgres 16 | Main database, internal only |
+
+   One container runs all three processes because they share the artifact disk, and Render
+   attaches a disk to one service only.
+3. Render asks for two values. Enter the Vercel origin (for example
+   `https://vulnx-platform.vercel.app`) for both `VULNX_FRONTEND_URL` and
+   `VULNX_CORS_ORIGINS`. You can set them after the Vercel deploy; the API returns 403 to
+   an origin that is not listed.
+4. Copy the public URL of `vulnx-api`. It is usually `https://vulnx-api.onrender.com`.
+   If Render gives a different name, change it in three places:
+   `apps/web/vercel.json` (first rewrite), and `VULNX_PUBLIC_URL` and `VULNX_TRUSTED_HOSTS`
+   in `render.yaml`.
+5. Check the deploy: `curl https://vulnx-api.onrender.com/healthz` must return `ok`, and
+   `alembic upgrade head` runs at container start.
+
+### 2. Create the Vercel project
 
 1. Import `nikhil-9618/vulnx-platform` in Vercel. The Vercel GitHub App needs access to
    that private repository.
@@ -41,32 +74,31 @@ Vercel can build the web app from the same repository. The API stays on your own
    | Build Command | `npm run build` |
    | Output Directory | `dist` |
    | Node.js Version | `20.x` or newer |
-
-3. Put the API on the same Vercel host. The web app calls `/api/v1/...` on its own origin, so
-   the API must answer those paths there. A Python API does not run on a Vercel static
-   build, so add it as a Vercel function or forward `/api` from a proxy in front of Vercel.
-   Until you do, `/api/*` returns 404 and the app shows requests that fail.
-4. Set the API environment: `VULNX_FRONTEND_URL` and `VULNX_CORS_ORIGINS` must contain the
-   Vercel URL, for example `https://vulnx-platform.vercel.app`. The API checks the
-   `Origin` header, so an exact origin is needed.
-5. Set the API `VULNX_TRUSTED_HOSTS` to the hostname the API receives from the proxy.
-6. Optional build variables: `VITE_SENTRY_DSN`, `VITE_SENTRY_ENVIRONMENT`,
+3. Optional build variables: `VITE_SENTRY_DSN`, `VITE_SENTRY_ENVIRONMENT`,
    `VITE_SENTRY_TRACES_SAMPLE_RATE`. Do not put any other secret in a `VITE_` variable;
    Vite inlines them into the public bundle.
 
-What `apps/web/vercel.json` does:
+### What `apps/web/vercel.json` does
 
-- Every path except `/api/...` goes to `/index.html`, so deep links work on a refresh.
-  The `/((?!api/).*)` pattern skips `/api`, so API calls never get the app HTML.
-- It has no `/api` rewrite. The API is expected on the same host. If you move the API to
-  its own host later, add `{ "source": "/api/:path*", "destination": "https://your-api-host/api/:path*" }`
-  as the first rewrite.
+- `/api/:path*` goes to `https://vulnx-api.onrender.com/api/:path*`. The browser calls the
+  Vercel host, so session cookies stay on one origin and no CORS preflight is needed.
+- Every other path goes to `/index.html`, so deep links work on a refresh. The
+  `/((?!api/).*)` pattern skips `/api`, so API calls never get the app HTML.
 - It sends the same security headers as `infrastructure/docker/nginx.conf`: CSP,
   `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`
-  and `Cross-Origin-Opener-Policy`.
+  and `Cross-Origin-Opener-Policy`. The CSP allows `connect-src 'self'`, which fits the
+  same-origin `/api` rewrite.
 
-Vercel adds HSTS on its own and cannot run the `/healthz` endpoint or the `/assets/`
-cache rule from the nginx config.
+Vercel adds HSTS on its own. It does not run `/healthz` or the `/assets/` cache rule from
+the nginx config; Render owns the health check.
+
+### Limits of this pair
+
+The single Render service is a pilot shape. It runs scanners in the same container as the
+public API, so a scan uses API CPU and memory, and egress is not restricted. For real
+production use the Compose or Kubernetes sections below: they split the API from the
+scanner worker and add egress policy, read-only filesystems and per-pod limits. Move to
+object storage before you run more than one API replica, because artifacts are on the disk.
 
 ## Single-node pilot (Compose)
 

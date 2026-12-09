@@ -146,6 +146,15 @@ class Settings(BaseSettings):
     otel_exporter_otlp_endpoint: str = ""
     metrics_enabled: bool = True
 
+    @field_validator("database_url", mode="after")
+    @classmethod
+    def _use_psycopg3(cls, value: str) -> str:
+        """Managed providers hand out postgresql:// URLs; only psycopg 3 is installed."""
+        for prefix in ("postgresql://", "postgres://"):
+            if value.startswith(prefix):
+                return "postgresql+psycopg://" + value[len(prefix) :]
+        return value
+
     @field_validator("cors_origins", "trusted_hosts", "scanner_allowed_ports", "ai_fallback_providers", mode="before")
     @classmethod
     def _split_csv(cls, value):  # noqa: ANN001
