@@ -656,3 +656,90 @@ class PlatformSetting(Base):
     value_enc: Mapped[str] = mapped_column(Text, nullable=False)
     updated_by: Mapped[str | None] = mapped_column(String(36))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+# --------------------------------------------------------------------------- integrations
+class IntegrationCheck(Base):
+    """Append-only record of a real health check against an external provider.
+
+    The dashboard reads the newest row per provider, so 'connected' always comes
+    from an observed response instead of the presence of a credential.
+    """
+
+    __tablename__ = "integration_checks"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    organization_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    provider: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    ok: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    detail: Mapped[str | None] = mapped_column(Text)
+    latency_ms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    credential_source: Mapped[str] = mapped_column(String(16), default="none", nullable=False)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
+
+
+class GitHubConnection(Base):
+    __tablename__ = "github_connections"
+    __table_args__ = (UniqueConstraint("organization_id", "login", name="uq_github_org_login"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    organization_id: Mapped[str] = mapped_column(String(36), index=True, nullable=False)
+    user_id: Mapped[str] = mapped_column(String(36), index=True, nullable=False)
+    login: Mapped[str] = mapped_column(String(120), nullable=False)
+    avatar_url: Mapped[str | None] = mapped_column(String(500))
+    access_token_enc: Mapped[str] = mapped_column(Text, nullable=False)
+    scopes: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    connected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Repository(Base):
+    __tablename__ = "repositories"
+    __table_args__ = (UniqueConstraint("organization_id", "provider", "external_id", name="uq_repo_org_external"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    organization_id: Mapped[str] = mapped_column(String(36), index=True, nullable=False)
+    connection_id: Mapped[str] = mapped_column(ForeignKey("github_connections.id", ondelete="CASCADE"), index=True, nullable=False)
+    provider: Mapped[str] = mapped_column(String(24), default="github", nullable=False)
+    external_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    full_name: Mapped[str] = mapped_column(String(300), nullable=False)
+    private: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    default_branch: Mapped[str] = mapped_column(String(120), default="main", nullable=False)
+    html_url: Mapped[str | None] = mapped_column(String(500))
+    language: Mapped[str | None] = mapped_column(String(60))
+    asset_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    authorized_by: Mapped[str | None] = mapped_column(String(36))
+    authorized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_scanned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class IntelCache(Base):
+    """Cache for vulnerability intelligence lookups (never organization scoped)."""
+
+    __tablename__ = "intel_cache"
+
+    key: Mapped[str] = mapped_column(String(400), primary_key=True)
+    source: Mapped[str] = mapped_column(String(40), nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+
+
+class EmailDelivery(Base):
+    """Delivery log. The unique dedupe key prevents duplicate notifications."""
+
+    __tablename__ = "email_deliveries"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    organization_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    to_email: Mapped[str] = mapped_column(String(320), nullable=False, index=True)
+    template: Mapped[str] = mapped_column(String(60), nullable=False)
+    subject: Mapped[str] = mapped_column(String(200), nullable=False)
+    provider: Mapped[str] = mapped_column(String(24), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    detail: Mapped[str | None] = mapped_column(Text)
+    dedupe_key: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)

@@ -71,6 +71,9 @@ class ScanEngine(StrEnum):
     OSV = "osv"
     TRIVY = "trivy"
     MOBSF = "mobsf"
+    GITLEAKS = "gitleaks"
+    NMAP = "nmap"
+    TESTSSL = "testssl"
 
 
 class AssessmentProfile(StrEnum):

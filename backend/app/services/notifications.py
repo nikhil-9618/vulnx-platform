@@ -26,6 +26,7 @@ from app.models import (
     Webhook,
     WebhookDelivery,
 )
+from app.services import email_templates
 from app.services.email import send_email
 
 logger = logging.getLogger("vulnx.notifications")
@@ -86,7 +87,22 @@ def notify(
         created.append(notification)
         if notification.email_state == "pending":
             try:
-                send_email(user.email, f"[VulnX] {title}", body + (f"\n\nOpen in VulnX: {link}" if link else ""))
+                template = "critical_finding" if str(severity).lower() == "critical" else "notification"
+                rendered = email_templates.notification(user.full_name or "there", title, body, link)
+                if template == "critical_finding":
+                    rendered = email_templates.critical_finding(
+                        user.full_name or "there", title, "an asset", "critical", link or ""
+                    )
+                send_email(
+                    user.email,
+                    rendered.subject,
+                    rendered.text,
+                    html=rendered.html,
+                    template=template,
+                    organization_id=organization_id,
+                    dedupe_key=f"notification:{notification.id}",
+                    db=db,
+                )
                 notification.email_state = "sent"
             except Exception:  # pragma: no cover - adapter failures never break requests
                 notification.email_state = "failed"

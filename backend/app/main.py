@@ -24,22 +24,27 @@ from app.api.v1 import (
     billing,
     findings,
     graph,
+    github,
     integrations,
+    intelligence,
     notifications,
     organizations,
     projects,
     reports,
+    scanners,
     users,
 )
 from app.core.config import settings
 from app.core.db import Base, SessionLocal, engine
 from app.core.errors import install_error_handlers
 from app.core.middleware import SecurityMiddleware
+from app.services import monitoring
 from app.seed import seed_reference_data
 from app.services.queue import shutdown as shutdown_scanners
 from app.services.scanners.registry import engine_catalog
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+monitoring.init()
 logger = logging.getLogger("vulnx")
 
 REQUESTS = Counter("vulnx_http_requests_total", "HTTP requests", ["method", "status"])
@@ -51,6 +56,9 @@ async def lifespan(app: FastAPI):  # noqa: ARG001
     if settings.auto_create_tables and not settings.is_production:
         Base.metadata.create_all(bind=engine)
         logger.info("database schema ensured (development profile)")
+    from app.services.integrations import startup_report
+
+    logger.info("integration configuration", extra=startup_report())
     with SessionLocal() as db:
         seed_reference_data(db)
     logger.info("VulnX API ready", extra={"env": settings.environment, "queue": settings.queue_mode})
@@ -117,6 +125,9 @@ for router in (
     analytics.router,
     graph.router,
     admin.router,
+    github.router,
+    intelligence.router,
+    scanners.router,
 ):
     app.include_router(router, prefix=settings.api_prefix)
 

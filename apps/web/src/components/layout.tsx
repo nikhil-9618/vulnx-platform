@@ -2,31 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Activity,
-  Bell,
-  Boxes,
-  Building2,
-  Check,
-  ChevronDown,
-  CreditCard,
-  FileBarChart,
-  FileSearch,
-  FolderKanban,
-  Gauge,
-  LogOut,
-  Menu,
-  Radar,
-  Search,
-  Settings,
-  Shield,
-  ShieldCheck,
-  Sparkles,
-  Users,
-  Network,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { Activity, Bell, Boxes, Building2, Check, ChevronDown, CreditCard, FileBarChart, FileSearch, FolderKanban, Gauge, LogOut, Menu, Network, Plug, Radar, Search, Settings, Shield, ShieldCheck, Sparkles, type LucideIcon, Users, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cn, formatDate, relativeTime, titleCase } from "@/lib/utils";
@@ -126,6 +102,15 @@ function NavContent({ onNavigate, showAdmin }: { onNavigate?: () => void; showAd
           }
         >
           <Bell className="h-4 w-4" aria-hidden /> Notifications
+        </NavLink>
+        <NavLink
+          to="/settings/integrations"
+          onClick={onNavigate}
+          className={({ isActive }) =>
+            cn("flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] text-muted hover:bg-raised hover:text-foreground", isActive && "bg-raised text-foreground")
+          }
+        >
+          <Plug className="h-4 w-4" aria-hidden /> Integrations
         </NavLink>
         <NavLink
           to="/settings"

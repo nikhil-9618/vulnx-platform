@@ -126,7 +126,7 @@ def generate(db: Session, *, finding: Finding, user: User, org_id: str, addition
     provider_name = "deterministic"
     model = None
 
-    config = ai_provider.effective_config(db)
+    config = ai_provider.effective_config(db, org_id)
     if config.available:
         prompt = (
             "Finding context:\n"
@@ -134,7 +134,9 @@ def generate(db: Session, *, finding: Finding, user: User, org_id: str, addition
             + "\n\nAdditional developer context:\n"
             + fenced_untrusted("DEVELOPER_NOTE", additional_context or "(none)", 1500)
         )
-        parsed, latency, error = ai_provider.complete_json(config, SYSTEM_PROMPT, prompt, max_tokens=1200)
+        parsed, latency, error, used_provider, used_model = ai_provider.complete_json_ex(
+            config, SYSTEM_PROMPT, prompt, max_tokens=1200
+        )
         if parsed and isinstance(parsed.get("guidance"), str):
             draft = {
                 "root_cause": scrub_secrets(str(parsed.get("root_cause", template["root_cause"])))[:4000],
@@ -143,16 +145,16 @@ def generate(db: Session, *, finding: Finding, user: User, org_id: str, addition
                 "regression_tests": scrub_secrets(str(parsed.get("regression_tests", template["regression_tests"])))[:3000],
                 "checklist": [str(item)[:200] for item in (parsed.get("checklist") or template["checklist"])][:10],
             }
-            provider_name = f"llm:{config.provider}"
-            model = config.model
+            provider_name = f"llm:{used_provider}"
+            model = used_model
             db.add(
                 AIAnalysis(
                     organization_id=org_id,
                     finding_id=finding.id,
                     user_id=user.id,
                     kind="remediation",
-                    provider=config.provider,
-                    model=config.model,
+                    provider=used_provider,
+                    model=used_model,
                     grounded_refs=[ref_for(finding)],
                     output={"root_cause": draft["root_cause"], "latency_ms": latency, "provider_error": error},
                     latency_ms=latency,

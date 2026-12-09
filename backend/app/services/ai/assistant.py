@@ -224,7 +224,15 @@ def _fallback(db: Session, *, org_id: str, payload: AssistantIn, context: dict, 
     )
 
 
-def _validate_model_output(data: dict, allowed_refs: list[str], latency: int, config) -> AssistantOut | None:  # noqa: ANN001
+def _validate_model_output(
+    data: dict,
+    allowed_refs: list[str],
+    latency: int,
+    config,  # noqa: ANN001
+    *,
+    provider: str | None = None,
+    model: str | None = None,
+) -> AssistantOut | None:
     answer = data.get("answer")
     if not isinstance(answer, str) or len(answer.strip()) < 20:
         return None
@@ -246,8 +254,8 @@ def _validate_model_output(data: dict, allowed_refs: list[str], latency: int, co
         suggested_actions=actions,
         confidence=confidence,
         grounded=True,
-        provider=config.provider,
-        model=config.model,
+        provider=provider or config.provider,
+        model=model or config.model,
         fallback=False,
         latency_ms=latency,
         uncertainty=str(uncertainty)[:500] if uncertainty else None,
@@ -261,7 +269,7 @@ def answer(db: Session, *, user: User, org_id: str, payload: AssistantIn) -> Ass
         if finding is None or finding.organization_id != org_id:
             raise not_found("Finding")
     context, allowed_refs = build_context(db, org_id=org_id, payload=payload, user_id=user.id)
-    config = ai_provider.effective_config(db)
+    config = ai_provider.effective_config(db, org_id)
 
     if config.available:
         user_prompt = (
@@ -270,9 +278,11 @@ def answer(db: Session, *, user: User, org_id: str, payload: AssistantIn) -> Ass
             + "\n\nQuestion: "
             + payload.question[:1500]
         )
-        parsed, latency, error = ai_provider.complete_json(config, SYSTEM_PROMPT, user_prompt)
+        parsed, latency, error, used_provider, used_model = ai_provider.complete_json_ex(config, SYSTEM_PROMPT, user_prompt)
         if parsed is not None:
-            validated = _validate_model_output(parsed, allowed_refs, latency, config)
+            validated = _validate_model_output(
+                parsed, allowed_refs, latency, config, provider=used_provider, model=used_model
+            )
             if validated is not None:
                 _persist(db, org_id, user.id, payload, validated)
                 return validated

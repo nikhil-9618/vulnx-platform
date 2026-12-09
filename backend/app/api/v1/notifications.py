@@ -5,10 +5,11 @@ from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy import func, select
 
 from app.core.db import utcnow
-from app.core.deps import OrgContext, get_org_context
+from app.core.deps import OrgContext, get_org_context, require
 from app.core.errors import not_found
 from app.models import Notification, NotificationPreference
 from app.schemas import (
+    NotificationTestIn,
     NotificationOut,
     NotificationPreferencesIn,
     NotificationPreferencesOut,
@@ -124,3 +125,48 @@ def update_preferences(payload: NotificationPreferencesIn, request: Request, ctx
         in_app=pref.in_app, email=pref.email, push=pref.push, min_severity=pref.min_severity,
         event_types=pref.event_types,
     )
+
+
+@router.post("/test")
+def send_test_notification(
+    request: Request,
+    payload: NotificationTestIn | None = None,
+    ctx: OrgContext = Depends(require("integrations:manage")),
+):
+    """Send one real test email to the caller (or a supplied address) and report the outcome."""
+    from app.services import email as email_service
+    from app.services import email_templates
+
+    payload = payload or NotificationTestIn()
+    recipient = payload.to or ctx.user.email
+    template_name = payload.template if payload.template in email_templates.TEMPLATES else "notification"
+    if template_name == "notification":
+        rendered = email_templates.notification(
+            ctx.user.full_name or "there",
+            "Integration test",
+            "This is a VulnX test notification. If you can read this, email delivery is configured.",
+            None,
+        )
+    else:
+        rendered = email_templates.scan_completed(
+            ctx.user.full_name or "there", "Integration test assessment", "example asset", 0, ""
+        )
+    delivered = email_service.send_email(
+        recipient,
+        rendered.subject,
+        rendered.text,
+        html=rendered.html,
+        template=template_name,
+        organization_id=ctx.org_id,
+        db=ctx.db,
+    )
+    record_audit(ctx.db, action="notification.tested", entity_type="notification", entity_id=ctx.user.id,
+                 organization_id=ctx.org_id, actor=ctx.user, request=request,
+                 metadata={"template": template_name, "delivered": delivered})
+    ctx.db.commit()
+    return {
+        "delivered": delivered,
+        "template": template_name,
+        "recipient": recipient,
+        "deliveries": email_service.recent_deliveries(ctx.db, ctx.org_id, limit=5),
+    }

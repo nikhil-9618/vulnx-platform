@@ -737,3 +737,33 @@ class StrictEmail(BaseModel):
     @classmethod
     def _lower(cls, value: str) -> str:
         return value.lower()
+
+
+# --------------------------------------------------------------------------- integrations
+class IntegrationConfigureIn(BaseModel):
+    values: dict[str, str] = Field(default_factory=dict)
+    enabled: bool = True
+
+
+class IntegrationToggleIn(BaseModel):
+    enabled: bool
+
+
+class PackageIn(BaseModel):
+    ecosystem: str = Field(min_length=1, max_length=40)
+    name: str = Field(min_length=1, max_length=300)
+    version: str | None = Field(default=None, max_length=100)
+
+
+class DependencyLookupIn(BaseModel):
+    packages: list[PackageIn] = Field(min_length=1, max_length=50)
+
+
+class RepositoryScanIn(BaseModel):
+    confirm: bool = False
+    attestation: str | None = Field(default=None, max_length=2000)
+
+
+class NotificationTestIn(BaseModel):
+    to: EmailStr | None = None
+    template: str = "scan_completed"

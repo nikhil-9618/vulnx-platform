@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 from app.services.scanners.base import Scanner, ScannerUnavailable
+from app.services.scanners.gitleaks import GitleaksScanner
 from app.services.scanners.http_passive import HttpPassiveScanner
 from app.services.scanners.mobsf import MobsfScanner
+from app.services.scanners.nmap import NmapScanner
 from app.services.scanners.openapi import OpenApiScanner
 from app.services.scanners.osv import OsvScanner
 from app.services.scanners.semgrep import SemgrepScanner
+from app.services.scanners.testssl import TestSslScanner
 from app.services.scanners.trivy import TrivyScanner
 from app.services.scanners.zap import ZapScanner
 
@@ -20,6 +23,9 @@ _SCANNERS: dict[str, Scanner] = {
         OsvScanner(),
         TrivyScanner(),
         MobsfScanner(),
+        GitleaksScanner(),
+        NmapScanner(),
+        TestSslScanner(),
     )
 }
 

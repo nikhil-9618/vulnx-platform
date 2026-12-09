@@ -12,6 +12,7 @@ from app.core.crypto import decrypt_json, encrypt_json
 from app.core.deps import OrgContext, require
 from app.core.errors import bad_request, not_found
 from app.models import Integration, Webhook, WebhookDelivery
+from app.schemas import IntegrationConfigureIn, IntegrationToggleIn
 from app.schemas import (
     IntegrationCreate,
     IntegrationOut,
@@ -19,7 +20,9 @@ from app.schemas import (
     WebhookOut,
     WebhookTestOut,
 )
+from app.services import cloudflare
 from app.services.audit import record_audit
+from app.services.integrations import catalog, manager
 from app.services.net_guard import UnsafeTarget, validate_public_https_url
 
 router = APIRouter(prefix="/integrations", tags=["integrations"])
@@ -110,6 +113,86 @@ def test_integration(integration_id: str, request: Request, ctx: OrgContext = De
                  organization_id=ctx.org_id, actor=ctx.user, request=request, metadata={"ok": ok})
     ctx.db.commit()
     return {"ok": ok, "detail": detail}
+
+
+# --------------------------------------------------------------------------- provider catalog
+@router.get("/providers")
+def list_providers(refresh: bool = False, ctx: OrgContext = Depends(require("integrations:read"))):
+    """Every integration with its real health status.
+
+    ``refresh=true`` runs live checks for credentials that exist and for checks
+    older than two minutes. Status never derives from a credential alone.
+    """
+    return {"providers": manager.statuses(ctx.db, ctx.org_id, refresh=refresh)}
+
+
+@router.get("/providers/{provider}")
+def get_provider(provider: str, refresh: bool = False, ctx: OrgContext = Depends(require("integrations:read"))):
+    if catalog.get(provider) is None:
+        raise not_found("Integration provider")
+    return manager.status_for(ctx.db, ctx.org_id, provider, refresh=refresh)
+
+
+@router.post("/providers/{provider}/configure")
+def configure_provider(provider: str, payload: IntegrationConfigureIn, request: Request,
+                       ctx: OrgContext = Depends(require("integrations:manage"))):
+    spec = catalog.get(provider)
+    if spec is None:
+        raise not_found("Integration provider")
+    manager.configure(ctx.db, org_id=ctx.org_id, provider_id=provider, values=payload.values,
+                      enabled=payload.enabled, actor_id=ctx.user.id)
+    record_audit(ctx.db, action="integration.configured", entity_type="integration", entity_id=provider,
+                 organization_id=ctx.org_id, actor=ctx.user, request=request,
+                 metadata={"provider": provider, "fields": sorted(payload.values)})
+    ctx.db.commit()
+    return manager.status_for(ctx.db, ctx.org_id, provider, refresh=True)
+
+
+@router.post("/providers/{provider}/test")
+def test_provider(provider: str, request: Request, ctx: OrgContext = Depends(require("integrations:manage"))):
+    if catalog.get(provider) is None:
+        raise not_found("Integration provider")
+    result, source = manager.test(ctx.db, ctx.org_id, provider)
+    record_audit(ctx.db, action="integration.tested", entity_type="integration", entity_id=provider,
+                 organization_id=ctx.org_id, actor=ctx.user, request=request,
+                 metadata={"provider": provider, "ok": result.ok, "credential_source": source})
+    ctx.db.commit()
+    return {"ok": result.ok, "detail": result.detail, "latency_ms": result.latency_ms,
+            "credential_source": source, "status": manager.status_for(ctx.db, ctx.org_id, provider, refresh=False)}
+
+
+@router.patch("/providers/{provider}/toggle")
+def toggle_provider(provider: str, payload: IntegrationToggleIn, request: Request,
+                    ctx: OrgContext = Depends(require("integrations:manage"))):
+    if catalog.get(provider) is None:
+        raise not_found("Integration provider")
+    enabled = manager.toggle(ctx.db, org_id=ctx.org_id, provider_id=provider, enabled=payload.enabled)
+    record_audit(ctx.db, action="integration.toggled", entity_type="integration", entity_id=provider,
+                 organization_id=ctx.org_id, actor=ctx.user, request=request,
+                 metadata={"provider": provider, "enabled": enabled})
+    ctx.db.commit()
+    return {"provider": provider, "enabled": enabled}
+
+
+@router.delete("/providers/{provider}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_provider(provider: str, request: Request, ctx: OrgContext = Depends(require("integrations:manage"))):
+    if catalog.get(provider) is None:
+        raise not_found("Integration provider")
+    manager.delete(ctx.db, org_id=ctx.org_id, provider_id=provider)
+    record_audit(ctx.db, action="integration.credentials_removed", entity_type="integration", entity_id=provider,
+                 organization_id=ctx.org_id, actor=ctx.user, request=request, metadata={"provider": provider})
+    ctx.db.commit()
+
+
+# --------------------------------------------------------------------------- cloudflare (read-only)
+@router.get("/cloudflare/zones")
+def cloudflare_zones(ctx: OrgContext = Depends(require("integrations:read"))):
+    return {"zones": cloudflare.zones(ctx.db, ctx.org_id)}
+
+
+@router.get("/cloudflare/dns")
+def cloudflare_dns(host: str, ctx: OrgContext = Depends(require("integrations:read"))):
+    return cloudflare.dns_records(ctx.db, ctx.org_id, host)
 
 
 # --------------------------------------------------------------------------- webhooks

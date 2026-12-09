@@ -16,6 +16,7 @@ import { NotificationsPage } from "@/pages/notifications";
 import { BillingPage } from "@/pages/billing";
 import { AuditPage } from "@/pages/audit";
 import { SettingsPage } from "@/pages/settings";
+import { IntegrationsPage } from "@/pages/integrations";
 import { AdminPage } from "@/pages/admin";
 
 function Protected() {
@@ -64,6 +65,7 @@ export function App() {
           <Route path="billing" element={<BillingPage />} />
           <Route path="audit" element={<AuditPage />} />
           <Route path="settings" element={<SettingsPage />} />
+          <Route path="settings/integrations" element={<IntegrationsPage />} />
           <Route element={<AdminOnly />}>
             <Route path="admin" element={<AdminPage />} />
           </Route>

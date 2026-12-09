@@ -5,6 +5,9 @@ from celery import Celery
 from celery.schedules import crontab
 
 from app.core.config import settings
+from app.services import monitoring
+
+monitoring.init()
 
 celery_app = Celery("vulnx", broker=settings.redis_url, backend=settings.redis_url)
 celery_app.conf.update(
@@ -29,7 +32,11 @@ celery_app.conf.update(
 def run_assessment_task(self, assessment_id: str) -> None:  # noqa: ANN001
     from app.services.assessment_runner import execute_assessment
 
-    execute_assessment(assessment_id)
+    try:
+        execute_assessment(assessment_id)
+    except Exception as exc:  # noqa: BLE001 - report, then let the queue mark the task failed
+        monitoring.capture_exception(exc, context={"assessment_id": assessment_id, "task": "run_assessment"})
+        raise
 
 
 @celery_app.task(name="vulnx.dispatch_schedules")

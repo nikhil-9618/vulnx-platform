@@ -61,10 +61,10 @@ def normalize_identifier(asset_type: str, raw: str) -> str:
 
 def scan_engine_supported(asset_type: str, engine: str) -> bool:
     mapping = {
-        AssetType.WEBSITE.value: {"http_passive", "zap", "openapi"},
-        AssetType.API.value: {"http_passive", "zap", "openapi"},
-        AssetType.DOMAIN.value: {"http_passive"},
-        AssetType.REPOSITORY.value: {"semgrep", "osv"},
+        AssetType.WEBSITE.value: {"http_passive", "zap", "openapi", "testssl", "nmap"},
+        AssetType.API.value: {"http_passive", "zap", "openapi", "testssl"},
+        AssetType.DOMAIN.value: {"http_passive", "testssl", "nmap"},
+        AssetType.REPOSITORY.value: {"semgrep", "osv", "gitleaks"},
         AssetType.ANDROID.value: {"mobsf"},
         AssetType.IOS.value: {"mobsf"},
         AssetType.CONTAINER.value: {"trivy", "osv"},

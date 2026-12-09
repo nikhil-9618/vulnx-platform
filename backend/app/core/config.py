@@ -69,14 +69,65 @@ class Settings(BaseSettings):
     trivy_bin: str = "trivy"
     mobsf_url: str = ""
     mobsf_api_key: str = ""
+    nmap_bin: str = "nmap"
+    gitleaks_bin: str = "gitleaks"
+    testssl_bin: str = "testssl.sh"
 
     # --- AI ---------------------------------------------------------------
-    ai_provider: Literal["openai_compatible", "disabled"] = "disabled"
+    # Primary provider. Fallbacks are tried in order when the primary fails, and a
+    # provider is skipped when the organization has disabled outbound AI data.
+    ai_provider: Literal["openai_compatible", "gemini", "groq", "disabled"] = "disabled"
+    ai_fallback_providers: Annotated[list[str], NoDecode] = []
     ai_base_url: str = "https://api.openai.com/v1"
     ai_api_key: str = ""
     ai_model: str = "gpt-4o-mini"
     ai_timeout_seconds: int = 30
+    ai_max_retries: int = 2
     ai_max_context_chars: int = 12000
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.0-flash"
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
+    groq_api_key: str = ""
+    groq_model: str = "llama-3.3-70b-versatile"
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+
+    # --- source control ---------------------------------------------------
+    github_client_id: str = ""
+    github_client_secret: str = ""
+    github_api_url: str = "https://api.github.com"
+    github_oauth_authorize_url: str = "https://github.com/login/oauth/authorize"
+    github_oauth_token_url: str = "https://github.com/login/oauth/access_token"
+    # Least privilege: read user identity, repository metadata and file contents.
+    github_oauth_scopes: str = "read:user repo"
+
+    # --- vulnerability intelligence ---------------------------------------
+    nvd_api_key: str = ""
+    nvd_api_url: str = "https://services.nvd.nist.gov/rest/json/cves/2.0"
+    osv_api_url: str = "https://api.osv.dev/v1"
+    epss_api_url: str = "https://api.first.org/data/v1/epss"
+    kev_api_url: str = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
+    circl_api_url: str = "https://cve.circl.lu/api/cve"
+    intelligence_timeout_seconds: int = 8
+    intelligence_cache_ttl_seconds: int = 21600
+
+    # --- outbound email ---------------------------------------------------
+    resend_api_key: str = ""
+    resend_api_url: str = "https://api.resend.com"
+    resend_from: str = "VulnX <security@vulnx.example>"
+
+    # --- Supabase (storage/auth helper) -----------------------------------
+    supabase_url: str = ""
+    supabase_anon_key: str = ""
+    supabase_service_role_key: str = ""
+
+    # --- observability ----------------------------------------------------
+    sentry_dsn: str = ""
+    sentry_environment: str = ""
+    sentry_traces_sample_rate: float = 0.0
+
+    # --- Cloudflare (optional, read-only DNS insight) ----------------------
+    cloudflare_api_token: str = ""
+    cloudflare_api_url: str = "https://api.cloudflare.com/client/v4"
 
     # --- email ------------------------------------------------------------
     smtp_host: str = ""
@@ -95,7 +146,7 @@ class Settings(BaseSettings):
     otel_exporter_otlp_endpoint: str = ""
     metrics_enabled: bool = True
 
-    @field_validator("cors_origins", "trusted_hosts", "scanner_allowed_ports", mode="before")
+    @field_validator("cors_origins", "trusted_hosts", "scanner_allowed_ports", "ai_fallback_providers", mode="before")
     @classmethod
     def _split_csv(cls, value):  # noqa: ANN001
         if isinstance(value, str):
