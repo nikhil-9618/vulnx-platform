@@ -259,6 +259,125 @@ def test_repository_scan_needs_connection(client, register):
     assert response.json()["error"]["code"] == "github_not_connected"
 
 
+def _tarball(files: dict[str, str]) -> bytes:
+    """Build a GitHub-style repository archive with one top-level directory."""
+    import io
+    import tarfile
+
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        for name, content in files.items():
+            payload = content.encode()
+            info = tarfile.TarInfo(name=f"acme-api-abc123/{name}")
+            info.size = len(payload)
+            archive.addfile(info, io.BytesIO(payload))
+    return buffer.getvalue()
+
+
+def test_repository_scan_downloads_and_queues_assessment(client, register, monkeypatch):
+    from app.core.crypto import encrypt_str
+    from app.core.db import SessionLocal
+    from app.models import Asset, Assessment, Authorization, GitHubConnection, Repository, ScanJob
+    from app.services.github import repositories as repo_service
+    from sqlalchemy import select
+
+    auth = register()
+    with SessionLocal() as db:
+        connection = GitHubConnection(
+            organization_id=auth["org_id"], user_id=auth["user_id"], login="octocat",
+            access_token_enc=encrypt_str("gho_scan_token"), scopes="repo",
+        )
+        db.add(connection)
+        db.flush()
+        repo = Repository(
+            organization_id=auth["org_id"], connection_id=connection.id, external_id="99",
+            full_name="acme/api", private=True, default_branch="main",
+            html_url="https://github.com/acme/api",
+        )
+        db.add(repo)
+        db.commit()
+        repo_id = repo.id
+
+    downloads: list[dict] = []
+    archive = _tarball({"README.md": "# acme api\n", "app.py": "print('hello')\n"})
+
+    def fake_download(url, **kwargs):
+        downloads.append({"url": url, **kwargs})
+        return archive, None
+
+    queued: list[str] = []
+    monkeypatch.setattr(repo_service.http, "download", fake_download)
+    monkeypatch.setattr(repo_service, "enqueue_assessment", lambda assessment_id: queued.append(assessment_id))
+
+    response = client.post(
+        f"/api/v1/github/repositories/{repo_id}/scan",
+        json={"confirm": True, "attestation": "I own this repository."},
+        headers=auth["headers"],
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["state"] == "queued"
+    assert body["engines"] == repo_service.REPO_ENGINES
+    assert queued == [body["assessment_id"]]
+
+    assert len(downloads) == 1
+    assert downloads[0]["url"].endswith("/repos/acme/api/tarball/main")
+    assert downloads[0]["headers"]["Authorization"] == "Bearer gho_scan_token"
+
+    with SessionLocal() as db:
+        repository = db.get(Repository, repo_id)
+        assert repository.asset_id
+        assert repository.last_scanned_at is not None
+        asset = db.get(Asset, repository.asset_id)
+        assert asset.type == "repository"
+        assert asset.verification_method == "github_oauth"
+        assert asset.metadata_json["source"] == "github"
+        assert asset.metadata_json["extracted_files"] == 2
+        source = asset.metadata_json["local_path"]
+        from pathlib import Path
+
+        assert (Path(source) / "acme-api-abc123" / "app.py").read_text() == "print('hello')\n"
+
+        assessment = db.get(Assessment, body["assessment_id"])
+        assert assessment.asset_id == asset.id
+        assert assessment.profile == "sast"
+        jobs = db.execute(select(ScanJob).where(ScanJob.assessment_id == assessment.id)).scalars().all()
+        assert sorted(job.engine for job in jobs) == sorted(repo_service.REPO_ENGINES)
+        authorization = db.get(Authorization, assessment.authorization_id)
+        assert authorization.status == "approved"
+        assert authorization.attestation == "I own this repository."
+
+
+def test_repository_scan_reports_download_failure(client, register, monkeypatch):
+    from app.core.crypto import encrypt_str
+    from app.core.db import SessionLocal
+    from app.models import GitHubConnection, Repository
+    from app.services.github import repositories as repo_service
+
+    auth = register()
+    with SessionLocal() as db:
+        connection = GitHubConnection(
+            organization_id=auth["org_id"], user_id=auth["user_id"], login="octocat",
+            access_token_enc=encrypt_str("gho_scan_token"), scopes="repo",
+        )
+        db.add(connection)
+        db.flush()
+        repo = Repository(organization_id=auth["org_id"], connection_id=connection.id, external_id="100",
+                          full_name="acme/broken", private=True, default_branch="main")
+        db.add(repo)
+        db.commit()
+        repo_id = repo.id
+
+    monkeypatch.setattr(repo_service.http, "download", lambda url, **kwargs: (None, "HTTP 404"))
+    response = client.post(
+        f"/api/v1/github/repositories/{repo_id}/scan",
+        json={"confirm": True},
+        headers=auth["headers"],
+    )
+    assert response.status_code == 502
+    assert response.json()["error"]["code"] == "github_download_failed"
+
+
 # --------------------------------------------------------------------------- scanners
 def test_nmap_blocks_private_targets(monkeypatch):
     from app.core.constants import AssessmentProfile

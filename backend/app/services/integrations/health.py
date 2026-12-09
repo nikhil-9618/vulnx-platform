@@ -248,10 +248,6 @@ def check_binary_provider(config: ResolvedConfig) -> HealthResult:
     return _binary_check(binary, provider.name, flag)
 
 
-def check_osv_scanner(config: ResolvedConfig) -> HealthResult:  # pragma: no cover - compatibility
-    return _binary_check("osv-scanner", "OSV-Scanner")
-
-
 CHECKS = {
     "gemini": check_gemini,
     "groq": check_groq,
@@ -280,6 +276,4 @@ def run_check(config: ResolvedConfig) -> HealthResult:
     check = CHECKS.get(config.provider.id)
     if check is None:
         return HealthResult(False, "No health check implemented for this provider")
-    if config.missing and config.provider.id != "github":
-        return HealthResult(False, f"Missing configuration: {', '.join(config.missing)}")
     return _timed(check, config)

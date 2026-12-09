@@ -68,7 +68,7 @@ def _send_via_resend(api_key: str, from_email: str, to: str, subject: str, body:
     result = http.request(
         "POST", f"{settings.resend_api_url.rstrip('/')}/emails",
         headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-        json=payload, timeout=12, retries=0,
+        json=payload, timeout=12,
     )
     if result.ok:
         return True, "sent"

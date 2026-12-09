@@ -26,10 +26,6 @@ class ResolvedConfig:
     row: Integration | None
 
     @property
-    def configured(self) -> bool:
-        return not self.missing
-
-    @property
     def missing(self) -> list[str]:
         return [f.name for f in self.provider.required_fields if not str(self.values.get(f.name, "")).strip()]
 
@@ -70,7 +66,7 @@ def resolve(db: Session, org_id: str | None, provider_id: str) -> ResolvedConfig
     return ResolvedConfig(provider=provider, values=values, source=source, row=row)
 
 
-def masked(db: Session, config: ResolvedConfig) -> dict[str, str]:
+def masked(config: ResolvedConfig) -> dict[str, str]:
     out: dict[str, str] = {}
     for item in config.provider.fields:
         value = str(config.values.get(item.name, "") or "")

@@ -6,20 +6,17 @@ mere presence of a credential.
 """
 from __future__ import annotations
 
-import logging
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.crypto import decrypt_json
+from app.core.crypto import decrypt_str
 from app.core.db import utcnow
 from app.core.errors import not_found
 from app.models import GitHubConnection, IntegrationCheck
 from app.services.integrations import catalog, credentials, health
-
-logger = logging.getLogger("vulnx.integrations")
 
 DEFAULT_MAX_AGE_SECONDS = 120
 STATUS_CONNECTED = "connected"
@@ -44,23 +41,34 @@ def github_token(db: Session, org_id: str) -> tuple[str, str | None]:
     ).scalars().first()
     if row is None:
         return "", None
-    from app.core.crypto import decrypt_str
-
     try:
         return decrypt_str(row.access_token_enc), row.login
     except Exception:  # noqa: BLE001 - a rotated key must not break the dashboard
         return "", None
 
 
-def _config_for(db: Session, org_id: str, provider_id: str) -> credentials.ResolvedConfig:
+def _is_configured(provider: catalog.Provider, config: credentials.ResolvedConfig) -> bool:
+    """True when a live call can be attempted.
+
+    GitHub credentials come from the OAuth connection, so a stored token is the
+    requirement; for every other provider the catalog's required fields decide.
+    """
+    if provider.id == "github":
+        return bool(config.values.get("access_token"))
+    return not config.missing
+
+
+def _config_for(db: Session, org_id: str | None, provider_id: str) -> credentials.ResolvedConfig:
+    """Resolve credentials, then fill in anything that lives outside the form."""
     config = credentials.resolve(db, org_id, provider_id)
+    if not org_id or provider_id not in {"github", "github_advisories"}:
+        return config
+    token, login = github_token(db, org_id)
     if provider_id == "github":
-        token, login = github_token(db, org_id)
         config.values["access_token"] = token
         if login:
             config.values["login"] = login
-    if provider_id == "github_advisories" and not config.values.get("token"):
-        token, _ = github_token(db, org_id)
+    elif not config.values.get("token"):
         config.values["token"] = token
     return config
 
@@ -96,9 +104,7 @@ def record(db: Session, *, org_id: str | None, provider_id: str, result: health.
 def _status_for(provider: catalog.Provider, config: credentials.ResolvedConfig, checks: list[IntegrationCheck]) -> tuple[str, IntegrationCheck | None, IntegrationCheck | None]:
     last = checks[0] if checks else None
     last_ok = next((row for row in checks if row.ok), None)
-    if config.missing and provider.id not in {"github"}:
-        return STATUS_UNCONFIGURED, last, last_ok
-    if provider.id == "github" and not config.values.get("access_token"):
+    if not _is_configured(provider, config):
         return STATUS_UNCONFIGURED, last, last_ok
     if not config.enabled:
         return STATUS_DISABLED, last, last_ok
@@ -116,9 +122,7 @@ def statuses(
     provider_ids: list[str] | None = None,
 ) -> list[dict]:
     providers = [p for p in catalog.CATALOG if not provider_ids or p.id in provider_ids]
-    configs = {p.id: _config_for(db, org_id, p.id) for p in providers} if org_id else {
-        p.id: credentials.resolve(db, None, p.id) for p in providers
-    }
+    configs = {p.id: _config_for(db, org_id, p.id) for p in providers}
     checks = latest_checks(db, org_id, [p.id for p in providers])
 
     if refresh:
@@ -126,9 +130,7 @@ def statuses(
         pending = []
         for provider in providers:
             config = configs[provider.id]
-            if config.missing and provider.id != "github":
-                continue
-            if provider.id == "github" and not config.values.get("access_token"):
+            if not _is_configured(provider, config):
                 continue
             last = (checks.get(provider.id) or [None])[0]
             last_at = _aware(last.checked_at) if last else None
@@ -155,7 +157,7 @@ def statuses(
                 "description": provider.description,
                 "docs_url": provider.docs_url,
                 "status": state,
-                "configured": not config.missing and (provider.id != "github" or bool(config.values.get("access_token"))),
+                "configured": _is_configured(provider, config),
                 "enabled": config.enabled,
                 "configurable": provider.configurable,
                 "toggleable": provider.toggleable,
@@ -174,7 +176,7 @@ def statuses(
                     }
                     for f in provider.fields
                 ],
-                "values": credentials.masked(db, config),
+                "values": credentials.masked(config),
                 "last_checked_at": last.checked_at if last else None,
                 "last_ok_at": last_ok.checked_at if last_ok else None,
                 "last_error": (last.detail if last and not last.ok else None),
@@ -220,15 +222,3 @@ def toggle(db: Session, *, org_id: str, provider_id: str, enabled: bool) -> bool
 
 def delete(db: Session, *, org_id: str, provider_id: str) -> bool:
     return credentials.remove(db, org_id=org_id, provider_id=provider_id)
-
-
-def masked_config(db: Session, org_id: str, provider_id: str) -> dict[str, str]:
-    return credentials.masked(db, credentials.resolve(db, org_id, provider_id))
-
-
-def stored_values(db: Session, org_id: str, provider_id: str) -> dict[str, str]:
-    config = credentials.resolve(db, org_id, provider_id)
-    if config.row is None:
-        return {}
-    stored = decrypt_json(config.row.config_enc)
-    return {k: str(v) for k, v in stored.items() if isinstance(v, str)}
