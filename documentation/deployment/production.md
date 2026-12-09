@@ -24,6 +24,50 @@ docker push registry.example/vulnx-scanner-worker:1.0.0
 Pin base images and scanner versions by digest/tag in production. Sign images and enable
 admission control that rejects `latest` and privileged pods.
 
+## Vercel (web app only)
+
+Vercel can build the web app from the same repository. The API stays on your own host.
+`apps/web/vercel.json` holds the routing and header rules.
+
+1. Import `nikhil-9618/vulnx-platform` in Vercel. The Vercel GitHub App needs access to
+   that private repository.
+2. Set these project settings (they also appear in `apps/web/vercel.json`):
+
+   | Setting | Value |
+   | --- | --- |
+   | Framework Preset | `Vite` |
+   | Root Directory | `apps/web` |
+   | Install Command | `npm ci` |
+   | Build Command | `npm run build` |
+   | Output Directory | `dist` |
+   | Node.js Version | `20.x` or newer |
+
+3. Put the API on the same Vercel host. The web app calls `/api/v1/...` on its own origin, so
+   the API must answer those paths there. A Python API does not run on a Vercel static
+   build, so add it as a Vercel function or forward `/api` from a proxy in front of Vercel.
+   Until you do, `/api/*` returns 404 and the app shows requests that fail.
+4. Set the API environment: `VULNX_FRONTEND_URL` and `VULNX_CORS_ORIGINS` must contain the
+   Vercel URL, for example `https://vulnx-platform.vercel.app`. The API checks the
+   `Origin` header, so an exact origin is needed.
+5. Set the API `VULNX_TRUSTED_HOSTS` to the hostname the API receives from the proxy.
+6. Optional build variables: `VITE_SENTRY_DSN`, `VITE_SENTRY_ENVIRONMENT`,
+   `VITE_SENTRY_TRACES_SAMPLE_RATE`. Do not put any other secret in a `VITE_` variable;
+   Vite inlines them into the public bundle.
+
+What `apps/web/vercel.json` does:
+
+- Every path except `/api/...` goes to `/index.html`, so deep links work on a refresh.
+  The `/((?!api/).*)` pattern skips `/api`, so API calls never get the app HTML.
+- It has no `/api` rewrite. The API is expected on the same host. If you move the API to
+  its own host later, add `{ "source": "/api/:path*", "destination": "https://your-api-host/api/:path*" }`
+  as the first rewrite.
+- It sends the same security headers as `infrastructure/docker/nginx.conf`: CSP,
+  `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`
+  and `Cross-Origin-Opener-Policy`.
+
+Vercel adds HSTS on its own and cannot run the `/healthz` endpoint or the `/assets/`
+cache rule from the nginx config.
+
 ## Single-node pilot (Compose)
 
 ```bash
