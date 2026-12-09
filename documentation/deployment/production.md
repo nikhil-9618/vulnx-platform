@@ -49,9 +49,9 @@ with a rewrite, and the browser keeps one origin.
 
    One container runs all three processes because they share the artifact disk, and Render
    attaches a disk to one service only.
-3. Render asks for two values. Enter the Vercel origin (for example
-   `https://vulnx-platform.vercel.app`) for both `VULNX_FRONTEND_URL` and
-   `VULNX_CORS_ORIGINS`. You can set them after the Vercel deploy; the API returns 403 to
+3. Render asks for no values: `render.yaml` already sets `VULNX_FRONTEND_URL` and
+   `VULNX_CORS_ORIGINS` to `https://vulnx-platform.vercel.app`, the production domain of the
+   Vercel project. If you use another domain, change both values, or the API returns 403 to
    an origin that is not listed.
 4. Copy the public URL of `vulnx-api`. It is usually `https://vulnx-api.onrender.com`.
    If Render gives a different name, change it in three places:
@@ -63,7 +63,9 @@ with a rewrite, and the browser keeps one origin.
 ### 2. Create the Vercel project
 
 1. Import `nikhil-9618/vulnx-platform` in Vercel. The Vercel GitHub App needs access to
-   that private repository.
+   that private repository. The project `vulnx-platform` already exists in the
+   `nikhil-9618` scope with these settings and the production domain
+   `https://vulnx-platform.vercel.app`; only a deploy of `main` is missing.
 2. Set these project settings (they also appear in `apps/web/vercel.json`):
 
    | Setting | Value |

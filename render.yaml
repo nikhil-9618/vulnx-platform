@@ -52,14 +52,14 @@ services:
       # Change this if Render assigns a different hostname.
       - key: VULNX_PUBLIC_URL
         value: https://vulnx-api.onrender.com
+      # localhost/127.0.0.1 keep Render's internal health probe valid.
       - key: VULNX_TRUSTED_HOSTS
-        value: vulnx-api.onrender.com
-      # Return to Render and set these to the Vercel origin, for example
-      # https://vulnx-platform.vercel.app
+        value: vulnx-api.onrender.com,127.0.0.1,localhost
+      # The Vercel project "vulnx-platform" in the nikhil-9618 scope.
       - key: VULNX_FRONTEND_URL
-        sync: false
+        value: https://vulnx-platform.vercel.app
       - key: VULNX_CORS_ORIGINS
-        sync: false
+        value: https://vulnx-platform.vercel.app
 
   - type: keyvalue
     name: vulnx-cache
