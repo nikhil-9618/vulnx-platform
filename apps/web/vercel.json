@@ -7,7 +7,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://vulnx-api.onrender.com/api/:path*"
+      "destination": "https://vulnx-api-rw37.onrender.com/api/:path*"
     },
     {
       "source": "/((?!api/).*)",

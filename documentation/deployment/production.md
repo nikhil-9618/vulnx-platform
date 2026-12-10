@@ -43,21 +43,26 @@ with a rewrite, and the browser keeps one origin.
 
    | Resource | Type | What it does |
    | --- | --- | --- |
-   | `vulnx-api` | Docker web service, 1 CPU / 2 GB | Runs the API, the Celery worker and Celery beat in one container, on a 10 GB disk at `/data/storage` |
-   | `vulnx-cache` | Key Value, 256 MB | Queue broker and cache, internal only |
-   | `vulnx-db` | Postgres 16 | Main database, internal only |
+   | `vulnx-api-rw37` | Docker web service, free plan (0.1 CPU / 512 MB) | Runs the API, the Celery worker and Celery beat in one container, with the database and artifacts at `/data/storage` |
+   | `vulnx-cache-rw37` | Key Value, free plan | Queue broker and cache, internal only |
 
-   One container runs all three processes because they share the artifact disk, and Render
+   One container runs all three processes because they share one folder, and Render
    attaches a disk to one service only.
+
+   The free plan has no disk and the workspace has no payment method. Render also allows
+   one free Postgres per workspace, and another app holds it, so the service uses SQLite at
+   `/data/storage/vulnx.db`. That file lives on the container filesystem: it survives normal
+   requests but is reset on every deploy or restart. For durable data, add a Postgres
+   connection string as `VULNX_DATABASE_URL` (set it in the Render dashboard, never in git),
+   or move the service to a paid plan with a disk.
 3. Render asks for no values: `render.yaml` already sets `VULNX_FRONTEND_URL` and
    `VULNX_CORS_ORIGINS` to `https://vulnx-platform.vercel.app`, the production domain of the
    Vercel project. If you use another domain, change both values, or the API returns 403 to
    an origin that is not listed.
-4. Copy the public URL of `vulnx-api`. It is usually `https://vulnx-api.onrender.com`.
-   If Render gives a different name, change it in three places:
-   `apps/web/vercel.json` (first rewrite), and `VULNX_PUBLIC_URL` and `VULNX_TRUSTED_HOSTS`
-   in `render.yaml`.
-5. Check the deploy: `curl https://vulnx-api.onrender.com/healthz` must return `ok`, and
+4. The API answers on `https://vulnx-api-rw37.onrender.com`. If Render gives a different
+   host, change it in three places: `apps/web/vercel.json` (first rewrite), and
+   `VULNX_PUBLIC_URL` and `VULNX_TRUSTED_HOSTS` in `render.yaml`.
+5. Check the deploy: `curl https://vulnx-api-rw37.onrender.com/healthz` must return `ok`, and
    `alembic upgrade head` runs at container start.
 
 ### 2. Create the Vercel project
@@ -82,7 +87,7 @@ with a rewrite, and the browser keeps one origin.
 
 ### What `apps/web/vercel.json` does
 
-- `/api/:path*` goes to `https://vulnx-api.onrender.com/api/:path*`. The browser calls the
+- `/api/:path*` goes to `https://vulnx-api-rw37.onrender.com/api/:path*`. The browser calls the
   Vercel host, so session cookies stay on one origin and no CORS preflight is needed.
 - Every other path goes to `/index.html`, so deep links work on a refresh. The
   `/((?!api/).*)` pattern skips `/api`, so API calls never get the app HTML.

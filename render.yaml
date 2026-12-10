@@ -58,12 +58,12 @@ services:
         value: "384"
       - key: VULNX_SCANNER_ALLOWED_PORTS
         value: "80,443"
-      # Change this if Render assigns a different hostname.
+      # Render added the -rw37 suffix because the plain name was taken.
       - key: VULNX_PUBLIC_URL
-        value: https://vulnx-api.onrender.com
+        value: https://vulnx-api-rw37.onrender.com
       # localhost/127.0.0.1 keep Render's internal health probe valid.
       - key: VULNX_TRUSTED_HOSTS
-        value: vulnx-api.onrender.com,127.0.0.1,localhost
+        value: vulnx-api-rw37.onrender.com,127.0.0.1,localhost
       # The Vercel project "vulnx-platform" in the nikhil-9618 scope.
       - key: VULNX_FRONTEND_URL
         value: https://vulnx-platform.vercel.app
