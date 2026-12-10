@@ -4,20 +4,23 @@
 # through a rewrite in apps/web/vercel.json.
 #
 # One web service runs the API, the scan queue and the scheduler together so that
-# they share one artifact disk. Use the Compose or Kubernetes topology in
+# they share one artifact folder. Use the Compose or Kubernetes topology in
 # documentation/deployment/production.md when you need them separate.
+#
+# Every resource below uses Render's free plan, because the workspace has no
+# payment method. Free limits: 512 MB RAM, 0.1 CPU, the service sleeps after
+# 15 minutes without traffic, artifacts live on the container filesystem only,
+# and the free Postgres instance expires 30 days after it is created. Move the
+# plans to 1c-2g / 256mb / 0.5c-1g and restore the `disk:` block for production
+# use; see documentation/deployment/production.md.
 services:
   - type: web
     name: vulnx-api
     runtime: docker
-    plan: 1c-2g
+    plan: free
     dockerfilePath: scanner-workers/Dockerfile
     dockerContext: .
     healthCheckPath: /healthz
-    disk:
-      name: artifacts
-      mountPath: /data/storage
-      sizeGB: 10
     envVars:
       - key: VULNX_ROLE
         value: all
@@ -38,15 +41,19 @@ services:
         generateValue: true
       - key: VULNX_COOKIE_SECURE
         value: "true"
+      # The image creates /data/storage. On the free plan it is container-local,
+      # so artifacts are lost on the next deploy or restart.
       - key: VULNX_STORAGE_DIR
         value: /data/storage
       - key: VULNX_ALLOW_PRIVATE_TARGETS
         value: "false"
-      # One scan at a time fits the 2 GB instance. Raise this with the plan.
+      # One scan at a time fits the 512 MB free instance.
       - key: VULNX_SCAN_MAX_CONCURRENCY
         value: "1"
       - key: SCANNER_CONCURRENCY
         value: "1"
+      - key: VULNX_SCANNER_MAX_MEMORY_MB
+        value: "384"
       - key: VULNX_SCANNER_ALLOWED_PORTS
         value: "80,443"
       # Change this if Render assigns a different hostname.
@@ -63,13 +70,12 @@ services:
 
   - type: keyvalue
     name: vulnx-cache
-    plan: 256mb
+    plan: free
     maxmemoryPolicy: noeviction
-    persistenceMode: journal-snapshot
     ipAllowList: []
 
 databases:
   - name: vulnx-db
-    plan: 0.5c-1g
+    plan: free
     postgresMajorVersion: "16"
     ipAllowList: []
