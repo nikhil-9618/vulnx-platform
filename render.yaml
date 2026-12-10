@@ -4,15 +4,18 @@
 # through a rewrite in apps/web/vercel.json.
 #
 # One web service runs the API, the scan queue and the scheduler together so that
-# they share one artifact folder. Use the Compose or Kubernetes topology in
-# documentation/deployment/production.md when you need them separate.
+# they share one artifact folder and one database file. Use the Compose or
+# Kubernetes topology in documentation/deployment/production.md when you need them
+# separate.
 #
 # Every resource below uses Render's free plan, because the workspace has no
-# payment method. Free limits: 512 MB RAM, 0.1 CPU, the service sleeps after
-# 15 minutes without traffic, artifacts live on the container filesystem only,
-# and the free Postgres instance expires 30 days after it is created. Move the
-# plans to 1c-2g / 256mb / 0.5c-1g and restore the `disk:` block for production
-# use; see documentation/deployment/production.md.
+# payment method. Render allows one free Postgres per workspace and this one is
+# taken by another app, so the API stores data in SQLite at
+# /data/storage/vulnx.db. Free limits: 512 MB RAM, 0.1 CPU, the service sleeps
+# after 15 minutes without traffic, and /data/storage lives on the container
+# filesystem. To get durable data, replace VULNX_DATABASE_URL with a Postgres
+# connection string and add the database back; see documentation/deployment/production.md.
+
 services:
   - type: web
     name: vulnx-api
@@ -28,10 +31,9 @@ services:
         value: production
       - key: VULNX_QUEUE_MODE
         value: celery
+      # Four slashes: sqlite:// + the absolute path /data/storage/vulnx.db.
       - key: VULNX_DATABASE_URL
-        fromDatabase:
-          name: vulnx-db
-          property: connectionString
+        value: sqlite:////data/storage/vulnx.db
       - key: VULNX_REDIS_URL
         fromService:
           name: vulnx-cache
@@ -42,7 +44,7 @@ services:
       - key: VULNX_COOKIE_SECURE
         value: "true"
       # The image creates /data/storage. On the free plan it is container-local,
-      # so artifacts are lost on the next deploy or restart.
+      # so the database and artifacts are lost on the next deploy or restart.
       - key: VULNX_STORAGE_DIR
         value: /data/storage
       - key: VULNX_ALLOW_PRIVATE_TARGETS
@@ -72,10 +74,4 @@ services:
     name: vulnx-cache
     plan: free
     maxmemoryPolicy: noeviction
-    ipAllowList: []
-
-databases:
-  - name: vulnx-db
-    plan: free
-    postgresMajorVersion: "16"
     ipAllowList: []
