@@ -153,6 +153,12 @@ def check_resend(config: ResolvedConfig) -> HealthResult:
         headers={"Authorization": f"Bearer {key}"}, timeout=8,
     )
     if not result.ok:
+        # Sending-only keys cannot list domains; treat them as valid because a
+        # successful authenticated rejection proves the key is accepted.
+        body = result.body if isinstance(result.body, dict) else {}
+        detail = f"{body.get('name', '')} {body.get('message', '')}".lower()
+        if result.status_code == 401 and "restrict" in detail:
+            return HealthResult(True, "API reachable, sending-only key")
         return _fail_status("Resend", result)
     domains = result.body.get("data") if isinstance(result.body, dict) else None
     return HealthResult(True, f"API reachable, {len(domains or [])} sending domain(s)")
