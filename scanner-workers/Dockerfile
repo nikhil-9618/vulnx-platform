@@ -9,6 +9,8 @@ FROM python:3.12-slim AS scanner
 ARG SEMGREP_VERSION=1.95.0
 ARG OSV_SCANNER_VERSION=2.0.0
 ARG TRIVY_VERSION=0.77.0
+ARG GITLEAKS_VERSION=8.30.1
+ARG TESTSSL_VERSION=3.2.5
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -18,6 +20,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl git unzip \
+        nmap \
+        openssl bsdextrautils procps dnsutils \
     && rm -rf /var/lib/apt/lists/*
 
 # Semgrep (SAST)
@@ -34,6 +38,22 @@ RUN curl -fsSL "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY
     && tar -xzf /tmp/trivy.tar.gz -C /usr/local/bin trivy \
     && chmod 0755 /usr/local/bin/trivy \
     && rm /tmp/trivy.tar.gz
+
+# Gitleaks (secret detection in uploaded source trees)
+RUN curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+      -o /tmp/gitleaks.tar.gz \
+    && tar -xzf /tmp/gitleaks.tar.gz -C /usr/local/bin gitleaks \
+    && chmod 0755 /usr/local/bin/gitleaks \
+    && rm /tmp/gitleaks.tar.gz
+
+# testssl.sh (TLS configuration, runs as a plain script)
+RUN mkdir -p /opt/testssl \
+    && curl -fsSL "https://github.com/testssl/testssl.sh/archive/refs/tags/v${TESTSSL_VERSION}.tar.gz" \
+      -o /tmp/testssl.tar.gz \
+    && tar -xzf /tmp/testssl.tar.gz -C /opt/testssl --strip-components=1 \
+    && chmod 0755 /opt/testssl/testssl.sh \
+    && ln -s /opt/testssl/testssl.sh /usr/local/bin/testssl.sh \
+    && rm /tmp/testssl.tar.gz
 
 RUN groupadd --gid 10002 scanner \
     && useradd --uid 10002 --gid scanner --no-create-home --shell /usr/sbin/nologin scanner \
