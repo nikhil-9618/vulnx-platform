@@ -14,7 +14,10 @@ celery -A app.tasks.celery_app worker \
   -Q vulnx-scans &
 worker_pid=$!
 
-celery -A app.tasks.celery_app beat --loglevel=INFO &
+# The application directory is read-only for the scanner user, so the beat
+# schedule goes on the writable artifact folder.
+celery -A app.tasks.celery_app beat --loglevel=INFO \
+  --schedule "${VULNX_STORAGE_DIR:-/tmp/vulnx}/celerybeat-schedule" &
 beat_pid=$!
 
 stop_children() {
