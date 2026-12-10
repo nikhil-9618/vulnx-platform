@@ -34,7 +34,7 @@ with a rewrite, and the browser keeps one origin.
 | --- | --- | --- |
 | Web app | Vercel, root directory `apps/web` | `apps/web/vercel.json` |
 | API, scan queue, scheduler | Render, one Docker web service | `render.yaml`, `scanner-workers/Dockerfile` |
-| Database and queue | Render Postgres 16 and Key Value | `render.yaml` |
+| Database and queue | Postgres (Render Postgres 16 or Neon) and Render Key Value | `render.yaml` |
 
 ### 1. Create the Render stack
 
@@ -43,19 +43,27 @@ with a rewrite, and the browser keeps one origin.
 
    | Resource | Type | What it does |
    | --- | --- | --- |
-   | `vulnx-api-rw37` | Docker web service, free plan (0.1 CPU / 512 MB) | Runs the API, the Celery worker and Celery beat in one container, with the database and artifacts at `/data/storage` |
+   | `vulnx-api-rw37` | Docker web service, free plan (0.1 CPU / 512 MB) | Runs the API, the Celery worker and Celery beat in one container, with artifacts at `/data/storage` and data in Postgres |
    | `vulnx-cache-rw37` | Key Value, free plan | Queue broker and cache, internal only |
 
    One container runs all three processes because they share one folder, and Render
    attaches a disk to one service only.
 
-   The free plan has no disk and the workspace has no payment method. Render also allows
-   one free Postgres per workspace, and another app holds it, so the service uses SQLite at
-   `/data/storage/vulnx.db`. That file lives on the container filesystem: it survives normal
-   requests but is reset on every deploy or restart. For durable data, add a Postgres
-   connection string as `VULNX_DATABASE_URL` (set it in the Render dashboard, never in git),
-   or move the service to a paid plan with a disk.
-3. Render asks for no values: `render.yaml` already sets `VULNX_FRONTEND_URL` and
+   The workspace has no payment method. Render allows one free Postgres per workspace, so
+   you can put the database in this blueprint only when that slot is free. If another app
+   holds it, use a free Postgres from another provider, such as Neon, and keep its
+   connection string for the next step.
+
+   `render.yaml` marks `VULNX_DATABASE_URL` as `sync: false`, so Render asks for it when the
+   blueprint is created and keeps it as a secret. Paste the Postgres URL, for example
+   `postgresql+psycopg://user:password@host/db?sslmode=require`; a plain `postgresql://`
+   URL also works, because the app switches it to the psycopg 3 driver. `alembic upgrade
+   head` creates the schema when the container starts.
+
+   The API refuses to start in production when `VULNX_DATABASE_URL` points at SQLite, because
+   that file lives on the container disk and loses every account and scan on each deploy or
+   restart.
+3. `render.yaml` already sets `VULNX_FRONTEND_URL` and
    `VULNX_CORS_ORIGINS` to `https://vulnx-platform.vercel.app`, the production domain of the
    Vercel project. If you use another domain, change both values, or the API returns 403 to
    an origin that is not listed.

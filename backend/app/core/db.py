@@ -24,6 +24,10 @@ if _is_sqlite:
     _engine_kwargs["connect_args"] = {"check_same_thread": False}
     if ":memory:" in settings.database_url:
         _engine_kwargs["poolclass"] = StaticPool
+else:
+    # Managed Postgres closes idle connections (Neon suspends after 5 idle minutes).
+    # Recycle before the server drops them and keep the pool small for a 512 MB instance.
+    _engine_kwargs.update(pool_size=5, max_overflow=5, pool_recycle=300, pool_timeout=30)
 
 engine = create_engine(settings.database_url, **_engine_kwargs)
 

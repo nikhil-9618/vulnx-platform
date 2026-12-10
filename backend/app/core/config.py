@@ -164,6 +164,11 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _production_guardrails(self) -> "Settings":
+        if self.is_production and self.database_url.startswith("sqlite"):
+            raise ValueError(
+                "VULNX_DATABASE_URL must be a PostgreSQL connection string in production; "
+                "SQLite lives on the container disk and loses data on every deploy or restart"
+            )
         if self.secret_key:
             return self
         if self.environment == "production":

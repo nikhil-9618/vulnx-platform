@@ -4,17 +4,19 @@
 # through a rewrite in apps/web/vercel.json.
 #
 # One web service runs the API, the scan queue and the scheduler together so that
-# they share one artifact folder and one database file. Use the Compose or
-# Kubernetes topology in documentation/deployment/production.md when you need them
-# separate.
+# they share one artifact folder. Use the Compose or Kubernetes topology in
+# documentation/deployment/production.md when you need them separate.
 #
-# Every resource below uses Render's free plan, because the workspace has no
-# payment method. Render allows one free Postgres per workspace and this one is
-# taken by another app, so the API stores data in SQLite at
-# /data/storage/vulnx.db. Free limits: 512 MB RAM, 0.1 CPU, the service sleeps
-# after 15 minutes without traffic, and /data/storage lives on the container
-# filesystem. To get durable data, replace VULNX_DATABASE_URL with a Postgres
-# connection string and add the database back; see documentation/deployment/production.md.
+# Data lives in PostgreSQL, not on the container disk. Render allows one free
+# Postgres per workspace; when that slot is free, add the database here with
+# `plan: free`. Otherwise use a free Postgres from another provider, such as Neon,
+# and paste its connection string into VULNX_DATABASE_URL in the dashboard.
+# VULNX_DATABASE_URL is `sync: false`, so the value is a secret that only the
+# dashboard holds. The API refuses to start in production without it.
+#
+# Free plan limits: 512 MB RAM, 0.1 CPU, the service sleeps after 15 minutes
+# without traffic. Artifacts under /data/storage stay container-local; move them
+# to object storage before you run more than one API replica.
 
 services:
   - type: web
@@ -31,9 +33,11 @@ services:
         value: production
       - key: VULNX_QUEUE_MODE
         value: celery
-      # Four slashes: sqlite:// + the absolute path /data/storage/vulnx.db.
+      # Set this in Render: Environment > VULNX_DATABASE_URL. Use the Postgres
+      # connection string from this blueprint's database or from Neon, for example
+      # postgresql+psycopg://user:password@host/db?sslmode=require
       - key: VULNX_DATABASE_URL
-        value: sqlite:////data/storage/vulnx.db
+        sync: false
       - key: VULNX_REDIS_URL
         fromService:
           name: vulnx-cache
@@ -43,8 +47,7 @@ services:
         generateValue: true
       - key: VULNX_COOKIE_SECURE
         value: "true"
-      # The image creates /data/storage. On the free plan it is container-local,
-      # so the database and artifacts are lost on the next deploy or restart.
+      # Artifacts only. The database is in Postgres.
       - key: VULNX_STORAGE_DIR
         value: /data/storage
       - key: VULNX_ALLOW_PRIVATE_TARGETS
